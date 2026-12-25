@@ -1,5 +1,5 @@
-#include <mod/amlmod.h>
-#include <mod/logger.h>
+#include <aml-psdk/mod/amlmod.h>
+#include <aml-psdk/mod/logger.h>
 #include <math.h>
 MYMOD(net.enterable.buildings, EnterableBuildings, 1.0, Kamu)
 NEEDGAME(com.rockstargames.gtasa)
