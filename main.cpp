@@ -1,28 +1,76 @@
 #include <mod/amlmod.h>
 #include <mod/logger.h>
-#include <mod/config.h>
-
-// Do not include all like a crazy! It will slowdown the mod loading!
-#include <aml-psdk/game_sa/base/Timer.h>
-
-MYMODCFG(net.psdk.mymod.guid, AML PSDK Template, 1.0, Author)
-//MYMOD(net.psdk.mymod.guid, AML PSDK Template NoConfig, 1.0, Author)
-//NEEDGAME(net.psdk.mygame)
-//BEGIN_DEPLIST()
-//    ADD_DEPENDENCY_VER(net.psdk.aml, 1.0)
-//END_DEPLIST()
-
-DECL_HOOKv(CTimer__Update)
-{
-    CTimer__Update();
-    CTimer::m_snTimeInMilliseconds += 5;
-    logger->Info("CTimer__Update: %u", CTimer::m_snTimeInMilliseconds);
-    CTimer::m_snTimeInMilliseconds -= 5;
+#include <math.h>
+MYMOD(net.enterable.buildings, EnterableBuildings, 1.0, Kamu)
+NEEDGAME(com.rockstargames.gtasa)
+BEGIN_DEPLIST()
+    ADD_DEPENDENCY_VER(net.rusjj.aml, 1.4.0)
+END_DEPLIST()
+struct CVector { float x, y, z; };
+struct Door { CVector out; CVector in; int interior; };
+Door doors[] = {
+{{2495.3f,-1687.1f,14.3f},{2496.0f,-1692.1f,1014.7f},3},
+{{2244.3f,-1665.6f,15.5f},{207.6f,-109.0f,1005.1f},15},
+{{2772.4f,-1628.7f,12.2f},{207.6f,-109.0f,1005.1f},15},
+{{2397.6f,-1899.5f,13.6f},{365.0f,-11.9f,1001.9f},9},
+{{1199.3f,-918.1f,43.1f},{363.6f,-74.9f,1001.5f},10},
+{{2105.0f,-1806.5f,13.6f},{372.4f,-133.5f,1001.3f},5},
+{{1368.5f,-1279.8f,13.6f},{285.8f,-85.5f,1001.5f},4},
+{{2229.9f,-1721.3f,13.6f},{772.1f,-3.9f,1000.7f},5},
+{{2068.4f,-1703.6f,14.1f},{197.1f,-24.6f,1002.3f},17},
+{{2071.6f,-1793.6f,13.5f},{411.6f,-52.6f,1001.9f},12},
+{{1555.6f,-1675.6f,16.2f},{246.8f,63.9f,1003.6f},6},
+{{-1882.4f,866.0f,35.2f},{207.6f,-109.0f,1005.1f},15},
+{{-2626.5f,208.6f,4.8f},{285.8f,-85.5f,1001.5f},4},
+{{-1213.8f,1830.8f,41.2f},{365.0f,-11.9f,1001.9f},9},
+{{-2271.0f,-155.6f,35.3f},{772.1f,-3.9f,1000.7f},5},
+{{2029.6f,1007.7f,10.8f},{2019.3f,1017.9f,996.9f},10},
+{{2195.9f,1677.0f,12.4f},{2233.8f,1712.3f,1011.8f},1},
+{{2812.6f,2422.9f,11.1f},{207.6f,-109.0f,1005.1f},15},
+{{2159.5f,943.3f,10.8f},{285.8f,-85.5f,1001.5f},4},
+{{2109.0f,2228.9f,11.0f},{365.0f,-11.9f,1001.9f},9},
+};
+int lastDoor = -1;
+int cooldown = 0;
+bool inside = false;
+void* (*FindPlayerPed)(int) = nullptr;
+void (*SetPos)(void*, CVector) = nullptr;
+int* currArea = nullptr;
+float Dist(CVector a, CVector b) {
+    float dx=a.x-b.x, dy=a.y-b.y, dz=a.z-b.z;
+    return sqrtf(dx*dx + dy*dy + dz*dz);
 }
-
-ON_MOD_LOAD()
-{
-    logger->SetTag("PSDK Template");
-    
-    HOOK(CTimer__Update, CTimer::Update); // just an example!
+DECL_HOOKv(CGame_Process) {
+    CGame_Process();
+    if (!FindPlayerPed || !SetPos) return;
+    if (cooldown > 0) { cooldown--; return; }
+    void* ped = FindPlayerPed(0);
+    if (!ped) return;
+    CVector pos = *(CVector*)((uintptr_t)ped + 0x14);
+    int total = sizeof(doors) / sizeof(Door);
+    if (!inside) {
+        for (int i = 0; i < total; i++) {
+            if (Dist(pos, doors[i].out) < 1.3f) {
+                lastDoor = i; inside = true;
+                if (currArea) *currArea = doors[i].interior;
+                SetPos(ped, doors[i].in);
+                cooldown = 70;
+                break;
+            }
+        }
+    } else if (lastDoor >= 0 && Dist(pos, doors[lastDoor].in) < 1.3f) {
+        inside = false;
+        if (currArea) *currArea = 0;
+        SetPos(ped, doors[lastDoor].out);
+        cooldown = 70;
+        lastDoor = -1;
+    }
+}
+ON_MOD_LOAD() {
+    uintptr_t lib = aml->GetLib("libGTASA.so");
+    FindPlayerPed = (void*(*)(int))aml->GetSym(lib, "_Z13FindPlayerPedi");
+    SetPos = (void(*)(void*, CVector))aml->GetSym(lib, "_ZN7CEntity7SetPosnERK7CVector");
+    currArea = (int*)aml->GetSym(lib, "_ZN5CGame8currAreaE");
+    HOOKSYM(CGame_Process, lib, "_ZN5CGame7ProcessEv");
+    logger->Info("EnterableBuildings Loaded");
 }
