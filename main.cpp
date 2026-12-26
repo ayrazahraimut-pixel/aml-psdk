@@ -66,6 +66,35 @@ DECL_HOOKv(CGame_Process) {
         lastDoor = -1;
     }
 }
+#include <cstdint>
+
+// ---- Buka semua pintu interior (ENEX) ----
+typedef void (*SetEnabled_t)(int32_t index, bool enable);
+static SetEnabled_t g_SetEnabled = nullptr;
+static void** g_ppEntryExitPool = nullptr;
+
+static void EnableAllEntryExits()
+{
+    if (!g_SetEnabled || !g_ppEntryExitPool) return;
+    uintptr_t pool = (uintptr_t)*g_ppEntryExitPool;
+    if (!pool) return;
+
+    int8_t* slotFlags = *(int8_t**)(pool + sizeof(void*));
+    int32_t count = *(int32_t*)(pool + sizeof(void*) * 2);
+    if (!slotFlags || count <= 0 || count > 1000) return;
+
+    for (int32_t i = 0; i < count; i++)
+    {
+        if (slotFlags[i] & 0x80) continue; // slot kosong, dilewati
+        g_SetEnabled(i, true);
+    }
+}
+
+DECL_HOOKv(EntryExitUpdate)
+{
+    EnableAllEntryExits();
+    EntryExitUpdate();
+}
 ON_MOD_LOAD() {
     uintptr_t lib = aml->GetLib("libGTASA.so");
     FindPlayerPed = (void*(*)(int))aml->GetSym(lib, "_Z13FindPlayerPedi");
@@ -73,4 +102,7 @@ ON_MOD_LOAD() {
     currArea = (int*)aml->GetSym(lib, "_ZN5CGame8currAreaE");
     HOOKSYM(CGame_Process, lib, "_ZN5CGame7ProcessEv");
     logger->Info("EnterableBuildings Loaded");
-}
+
+    g_ppEntryExitPool = (void**)aml->GetSym(pGTASA, "_ZN17CEntryExitManager16mp_poolEntryExitsE");
+g_SetEnabled = (SetEnabled_t)aml->GetSym(pGTASA, "_ZN17CEntryExitManager10SetEnabledEib");
+HOOKSYM(EntryExitUpdate, pGTASA, "_ZN17CEntryExitManager6UpdateEv");
