@@ -103,6 +103,7 @@ ON_MOD_LOAD() {
     HOOKSYM(CGame_Process, lib, "_ZN5CGame7ProcessEv");
     logger->Info("EnterableBuildings Loaded");
 
-    g_ppEntryExitPool = (void**)aml->GetSym(pGTASA, "_ZN17CEntryExitManager16mp_poolEntryExitsE");
-g_SetEnabled = (SetEnabled_t)aml->GetSym(pGTASA, "_ZN17CEntryExitManager10SetEnabledEib");
-HOOKSYM(EntryExitUpdate, pGTASA, "_ZN17CEntryExitManager6UpdateEv");
+    g_ppEntryExitPool = (void**)aml->GetSym(lib, "_ZN17CEntryExitManager16mp_poolEntryExitsE");
+g_SetEnabled = (SetEnabled_t)aml->GetSym(lib, "_ZN17CEntryExitManager10SetEnabledEib");
+HOOKSYM(EntryExitUpdate, lib, "_ZN17CEntryExitManager6UpdateEv");
+}
